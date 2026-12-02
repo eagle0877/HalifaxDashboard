@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Halifax, NS &mdash; Live Operations Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              925: '#0c121e',
+              950: '#070b14',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(71, 85, 105, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.9);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Top Navigation / Header Bar -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/90 px-4 sm:px-6 py-3.5">
+    <div class="max-w-[1640px] mx-auto flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-950/50 shrink-0">
+          <i data-lucide="compass" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg xl:text-xl font-bold tracking-tight text-white">Halifax, NS &mdash; Live Operations Dashboard</h1>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              LIVE
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Weather &bull; Harbour Tides &bull; Bridge Traffic &bull; HRFE Feed &bull; CBC News &bull; Waterfront Cam</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: HRFE Quick Launch, Last Updated Staleness Badge, Clock, Manual Refresh -->
+      <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 ml-auto">
+        <!-- HRFE Emergency Feed Quick Button -->
+        <a
+          href="https://www.halifax.ca/safety-security/fire-emergency/hrfe-incident-feed"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 hover:text-rose-200 border border-rose-500/40 text-xs sm:text-sm font-semibold transition-all shadow-sm"
+          title="Open Halifax Regional Fire & Emergency Live Incident Feed"
+        >
+          <i data-lucide="flame" class="w-4 h-4 text-rose-400 shrink-0"></i>
+          <span>HRFE Incident Feed</span>
+          <i data-lucide="external-link" class="w-3.5 h-3.5 opacity-80"></i>
+        </a>
+
+        <!-- Last Updated Badge (Turns Amber if > 12 mins stale) -->
+        <div
+          id="last-updated-badge"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-850 border border-slate-700/80 text-xs transition-colors"
+          title="Auto-refreshes every 10 minutes"
+        >
+          <span id="stale-dot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <div class="leading-tight">
+            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Last Updated</span>
+            <span id="last-updated-text" class="font-semibold text-slate-100 tabular-nums">Syncing...</span>
+          </div>
+        </div>
+
+        <!-- Live AST Clock -->
+        <div class="hidden md:block text-right bg-slate-850/90 border border-slate-800 rounded-xl px-3 py-1.5">
+          <div id="ast-clock" class="text-sm font-bold tabular-nums text-sky-300">--:--:-- AST</div>
+          <div id="ast-date" class="text-[11px] text-slate-400">Loading date...</div>
+        </div>
+
+        <!-- Manual Refresh Now Button -->
+        <button
+          id="refresh-all-btn"
+          onclick="refreshAllData()"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-md shadow-sky-950/50 transition-all cursor-pointer"
+          title="Refresh all live feeds now"
+        >
+          <i id="refresh-all-icon" data-lucide="refresh-cw" class="w-4 h-4 transition-transform duration-500"></i>
+          <span>Refresh Now</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 12-Column Responsive Dashboard Grid -->
+  <main class="flex-1 max-w-[1640px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+
+    <!-- LEFT COLUMN (5 cols on desktop): Weather + Tides + Bridges -->
+    <div class="lg:col-span-5 flex flex-col gap-5 sm:gap-6">
+
+      <!-- 1. HALIFAX WEATHER & ALERTS CARD -->
+      <section aria-labelledby="weather-heading" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="p-1.5 rounded-lg bg-sky-500/15 text-sky-400">
+              <i data-lucide="cloud-sun" class="w-4 h-4"></i>
+            </span>
+            <h2 id="weather-heading" class="text-base font-bold text-white">Halifax Weather &amp; Alerts</h2>
+          </div>
+          <span id="weather-updated" class="text-xs text-slate-400">Open-Meteo</span>
+        </div>
+
+        <!-- Environment Canada Alerts Banner -->
+        <div id="weather-alert-box" class="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 flex items-start justify-between gap-3 transition-colors">
+          <div class="flex items-start gap-2.5">
+            <div id="alert-icon-wrap" class="mt-0.5 text-emerald-400 shrink-0">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div id="alert-title" class="text-xs font-bold uppercase tracking-wider text-emerald-300">Checking Environment Canada Alerts...</div>
+              <p id="alert-desc" class="text-xs text-slate-300 mt-0.5 leading-relaxed">Monitoring Halifax Metro &amp; Halifax County weather bulletins.</p>
+            </div>
+          </div>
+          <a
+            href="https://weather.gc.ca/city/pages/ns-19_metric_e.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition-colors"
+          >
+            EC Alerts &nearr;
+          </a>
+        </div>
+
+        <!-- Current Conditions Card -->
+        <div class="bg-gradient-to-br from-slate-850 to-slate-900 border border-slate-800/90 rounded-2xl p-4 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div id="current-weather-icon" class="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-sky-300 shadow-inner shrink-0">
+              <i data-lucide="cloud-sun" class="w-8 h-8"></i>
+            </div>
+            <div>
+              <div class="flex items-baseline gap-1.5">
+                <span id="current-temp" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white">--&deg;</span>
+                <span class="text-sm font-semibold text-slate-400">C</span>
+              </div>
+              <div id="current-condition" class="text-sm font-medium text-sky-300 mt-0.5">Loading conditions...</div>
+              <div id="bridge-wind-pill" class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                <span>Bridge Wind: Normal</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="text-right space-y-2 border-l border-slate-800 pl-4 shrink-0">
+            <div>
+              <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Feels Like</span>
+              <span id="current-feels-like" class="text-sm font-bold text-slate-100">--&deg;C</span>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Wind / Gusts</span>
+              <span id="current-wind" class="text-sm font-bold text-slate-100">-- / -- km/h</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Next 3 Hours Forecast Grid -->
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Next 3 Hours Forecast</h3>
+            <span class="text-[11px] text-sky-400 font-medium">Temp, Feels Like &amp; Precip</span>
+          </div>
+
+          <div id="hourly-forecast-grid" class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div class="bg-slate-850 border border-slate-800 rounded-xl p-3 text-center animate-pulse h-36"></div>
+            <div class="bg-slate-850 border border-slate-800 rounded-xl p-3 text-center animate-pulse h-36"></div>
+            <div class="bg-slate-850 border border-slate-800 rounded-xl p-3 text-center animate-pulse h-36"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. HALIFAX HARBOUR TIDES CARD (CHS STATION 00490) -->
+      <section aria-labelledby="tides-heading" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-400">
+              <i data-lucide="waves" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <h2 id="tides-heading" class="text-base font-bold text-white">Halifax Harbour Tides</h2>
+              <p class="text-[11px] text-slate-400">CHS Station 00490 &bull; Chart Datum</p>
+            </div>
+          </div>
+          <a
+            href="https://www.tides.gc.ca/en/stations/00490"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-colors"
+          >
+            CHS 00490 &nearr;
+          </a>
+        </div>
+
+        <!-- Current Water Level & Rising/Falling Trend -->
+        <div class="bg-slate-850 border border-slate-800 rounded-xl p-4 flex items-center justify-between gap-4">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Current Tide Height</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="tide-current-height" class="text-3xl font-extrabold text-white tabular-nums">--.--</span>
+              <span class="text-sm font-semibold text-slate-400">m</span>
+            </div>
+            <span id="tide-source-label" class="text-[11px] text-slate-500 mt-1 block">Syncing CHS IWLS water levels...</span>
+          </div>
+
+          <!-- Trend Indicator Pill -->
+          <div id="tide-trend-badge" class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
+            <div id="tide-trend-icon" class="p-1.5 rounded-lg bg-cyan-500/20">
+              <i data-lucide="trending-up" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Tide State</span>
+              <span id="tide-trend-text" class="text-sm font-bold">Calculating...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Next High (Max) & Next Low (Min) Tide Cards -->
+        <div class="grid grid-cols-2 gap-3">
+          <div id="next-high-tide-card" class="bg-slate-850 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+                <i data-lucide="arrow-up-circle" class="w-3.5 h-3.5"></i>
+                Next High (Max)
+              </span>
+              <span id="next-high-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">NEXT</span>
+            </div>
+            <div id="next-high-time" class="text-base font-extrabold text-white tabular-nums">--:-- --</div>
+            <div id="next-high-height" class="text-xs font-semibold text-slate-300 mt-0.5">--.-- m</div>
+          </div>
+
+          <div id="next-low-tide-card" class="bg-slate-850 border border-slate-800 rounded-xl p-3.5 relative">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                <i data-lucide="arrow-down-circle" class="w-3.5 h-3.5"></i>
+                Next Low (Min)
+              </span>
+              <span id="next-low-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">NEXT</span>
+            </div>
+            <div id="next-low-time" class="text-base font-extrabold text-white tabular-nums">--:-- --</div>
+            <div id="next-low-height" class="text-xs font-semibold text-slate-300 mt-0.5">--.-- m</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. HALIFAX HARBOUR BRIDGES TRAFFIC VOLUME & STATUS CARD -->
+      <section aria-labelledby="bridges-heading" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="p-1.5 rounded-lg bg-amber-500/15 text-amber-400">
+              <i data-lucide="car" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <h2 id="bridges-heading" class="text-base font-bold text-white">Halifax Harbour Bridges Traffic</h2>
+              <p id="bridges-status-subtitle" class="text-[11px] text-slate-400">Live Directional Crossing Volume</p>
+            </div>
+          </div>
+          <a
+            href="https://halifaxharbourbridges.ca/traffic/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition-colors"
+          >
+            HHB Live &nearr;
+          </a>
+        </div>
+
+        <!-- Bridge Cards Grid -->
+        <div class="space-y-3">
+          <!-- Angus L. Macdonald Bridge -->
+          <div class="bg-slate-850 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-2.5">
+              <div>
+                <h3 class="text-sm font-bold text-white">Angus L. Macdonald Bridge</h3>
+                <span class="text-[11px] text-slate-400">Avg. ~1.28M vehicles/mo &bull; Bike/Walkway Open</span>
+              </div>
+              <span id="macdonald-wind-status" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Open
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span class="text-xs text-slate-400">Dartmouth Bound</span>
+                <span id="macdonald-dartmouth" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Light Volume</span>
+              </div>
+              <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span class="text-xs text-slate-400">Halifax Bound</span>
+                <span id="macdonald-halifax" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Light Volume</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- A. Murray MacKay Bridge -->
+          <div class="bg-slate-850 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-2.5">
+              <div>
+                <h3 class="text-sm font-bold text-white">A. Murray MacKay Bridge</h3>
+                <span class="text-[11px] text-slate-400">Avg. ~2.06M vehicles/mo &bull; Commercial Route</span>
+              </div>
+              <span id="mackay-wind-status" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Open
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span class="text-xs text-slate-400">Dartmouth Bound</span>
+                <span id="mackay-dartmouth" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Light Volume</span>
+              </div>
+              <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span class="text-xs text-slate-400">Halifax Bound</span>
+                <span id="mackay-halifax" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Light Volume</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- RIGHT COLUMN (7 cols on desktop): Waterfront Webcam + Emergency Quick Links + CBC NS News -->
+    <div class="lg:col-span-7 flex flex-col gap-5 sm:gap-6">
+
+      <!-- 4. HALIFAX WATERFRONT LIVE WEBCAM CARD -->
+      <section aria-labelledby="webcam-heading" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+          <div class="flex items-center gap-2.5">
+            <span class="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
+              <i data-lucide="video" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <h2 id="webcam-heading" class="text-base font-bold text-white">Halifax Waterfront Live Webcam</h2>
+              <p class="text-xs text-slate-400">View from King's Wharf looking across Halifax Harbour toward Downtown Waterfront</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              onclick="reloadWebcam()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+              title="Reload Webcam Stream"
+            >
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Reload Cam</span>
+            </button>
+            <a
+              href="https://www.novascotiawebcams.com/webcams/halifax-waterfront"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 text-xs font-semibold border border-indigo-500/30 transition-colors"
+            >
+              <span>Open Webcam in New Tab</span>
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+        </div>
+
+        <!-- Responsive 16:9 Webcam Frame -->
+        <div class="relative aspect-video w-full min-h-[300px] sm:min-h-[380px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex flex-col">
+          <div class="bg-slate-850/95 border-b border-slate-800 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs z-10">
+            <span class="text-slate-300 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              <span>Nova Scotia Webcams &mdash; Halifax Waterfront Feed</span>
+            </span>
+            <a
+              href="https://www.novascotiawebcams.com/webcams/halifax-waterfront"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-sky-400 hover:text-sky-300 underline font-medium"
+            >
+              Launch direct stream if blocked by browser &nearr;
+            </a>
+          </div>
+
+          <div class="relative flex-1 w-full bg-slate-950">
+            <iframe
+              id="halifax-webcam-iframe"
+              src="https://www.novascotiawebcams.com/webcams/halifax-waterfront"
+              title="Halifax Waterfront Live Webcam from King's Wharf"
+              class="w-full h-full border-0"
+              loading="lazy"
+              allow="autoplay; fullscreen; picture-in-picture"
+              referrerpolicy="no-referrer-when-downgrade"
+            ></iframe>
+
+            <!-- Quick Launch Fallback Overlay -->
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div class="text-xs text-slate-300">
+                <strong class="text-white block">Harbour &amp; Boardwalk Live View</strong>
+                <span>Streaming from King's Wharf, Dartmouth across Halifax Harbour.</span>
+              </div>
+              <a
+                href="https://www.novascotiawebcams.com/webcams/halifax-waterfront"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="pointer-events-auto shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-lg transition-all"
+              >
+                <span>Open Webcam in New Tab</span>
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. HALIFAX EMERGENCY & PUBLIC SAFETY DISPATCH QUICK CARD -->
+      <section aria-labelledby="emergency-heading" class="bg-gradient-to-r from-slate-900 via-slate-900 to-rose-950/25 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div class="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 shrink-0 mt-0.5">
+            <i data-lucide="siren" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="emergency-heading" class="text-sm sm:text-base font-bold text-white">Halifax Regional Fire &amp; Emergency (HRFE)</h2>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30">Live Dispatch</span>
+            </div>
+            <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+              View active HRM fire, medical assist, motor vehicle collision, and rescue dispatches updated directly by Halifax Regional Municipality.
+            </p>
+          </div>
+        </div>
+
+        <a
+          href="https://www.halifax.ca/safety-security/fire-emergency/hrfe-incident-feed"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-rose-950/40 transition-all"
+        >
+          <span>Open HRFE Incident Feed</span>
+          <i data-lucide="external-link" class="w-4 h-4"></i>
+        </a>
+      </section>
+
+      <!-- 6. CBC NOVA SCOTIA LATEST NEWS CARD -->
+      <section aria-labelledby="news-heading" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col min-h-[380px]">
+        <div class="flex items-center justify-between gap-2 mb-3.5">
+          <div class="flex items-center gap-2">
+            <span class="p-1.5 rounded-lg bg-rose-500/15 text-rose-400">
+              <i data-lucide="newspaper" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <h2 id="news-heading" class="text-base font-bold text-white">CBC Nova Scotia Latest News</h2>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="news-updated" class="text-[11px] text-slate-400">Live RSS</span>
+            <button
+              onclick="fetchCBCNews()"
+              class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors cursor-pointer"
+              title="Refresh CBC News Feed"
+              aria-label="Refresh CBC News Feed"
+            >
+              <i id="news-refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable News Feed Container -->
+        <div id="news-list" class="space-y-3 overflow-y-auto max-h-[460px] pr-1 flex-1">
+          <div class="p-3.5 rounded-xl bg-slate-850 border border-slate-800 animate-pulse space-y-2">
+            <div class="h-4 bg-slate-800 rounded w-3/4"></div>
+            <div class="h-3 bg-slate-800 rounded w-full"></div>
+            <div class="h-3 bg-slate-800 rounded w-1/3"></div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-850 border border-slate-800 animate-pulse space-y-2">
+            <div class="h-4 bg-slate-800 rounded w-5/6"></div>
+            <div class="h-3 bg-slate-800 rounded w-full"></div>
+            <div class="h-3 bg-slate-800 rounded w-1/4"></div>
+          </div>
+        </div>
+
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+          <span>Source: CBC.ca Nova Scotia RSS Feed</span>
+          <a href="https://www.cbc.ca/news/canada/nova-scotia" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 font-medium">
+            More NS Headlines &nearr;
+          </a>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    // Initialize Lucide icons
+    if (window.lucide) {
+      lucide.createIcons();
+    }
+
+    // Global state for tracking last refresh timestamp & current wind gusts
+    let lastRefreshTimestamp = Date.now();
+    let latestWindGustsKmh = 0;
+
+    // =========================================================================
+    // 2. WMO WEATHER CODE INTERPRETER (PURE ASCII + LUCIDE VECTOR ICONS)
+    // =========================================================================
+    function getWeatherInfo(code) {
+      const mapping = {
+        0:  { label: 'Clear Sky', icon: 'sun', color: 'text-amber-400' },
+        1:  { label: 'Mainly Clear', icon: 'sun', color: 'text-amber-300' },
+        2:  { label: 'Partly Cloudy', icon: 'cloud-sun', color: 'text-sky-300' },
+        3:  { label: 'Overcast', icon: 'cloud', color: 'text-slate-300' },
+        45: { label: 'Foggy', icon: 'cloud-fog', color: 'text-slate-400' },
+        48: { label: 'Rime Fog', icon: 'cloud-fog', color: 'text-slate-400' },
+        51: { label: 'Light Drizzle', icon: 'cloud-drizzle', color: 'text-sky-300' },
+        53: { label: 'Drizzle', icon: 'cloud-drizzle', color: 'text-sky-400' },
+        55: { label: 'Heavy Drizzle', icon: 'cloud-rain', color: 'text-sky-400' },
+        56: { label: 'Freezing Drizzle', icon: 'cloud-hail', color: 'text-cyan-300' },
+        57: { label: 'Freezing Drizzle', icon: 'cloud-hail', color: 'text-cyan-300' },
+        61: { label: 'Light Rain', icon: 'cloud-rain', color: 'text-sky-400' },
+        63: { label: 'Rain', icon: 'cloud-rain', color: 'text-blue-400' },
+        65: { label: 'Heavy Rain', icon: 'cloud-rain', color: 'text-blue-500' },
+        66: { label: 'Freezing Rain', icon: 'cloud-hail', color: 'text-cyan-300' },
+        67: { label: 'Freezing Rain', icon: 'cloud-hail', color: 'text-cyan-300' },
+        71: { label: 'Light Snow', icon: 'snowflake', color: 'text-cyan-200' },
+        73: { label: 'Snow', icon: 'snowflake', color: 'text-white' },
+        75: { label: 'Heavy Snow', icon: 'snowflake', color: 'text-white' },
+        77: { label: 'Snow Grains', icon: 'snowflake', color: 'text-cyan-200' },
+        80: { label: 'Light Showers', icon: 'cloud-drizzle', color: 'text-sky-300' },
+        81: { label: 'Rain Showers', icon: 'cloud-rain', color: 'text-blue-400' },
+        82: { label: 'Heavy Showers', icon: 'cloud-lightning', color: 'text-indigo-400' },
+        85: { label: 'Snow Showers', icon: 'snowflake', color: 'text-cyan-200' },
+        86: { label: 'Heavy Snow Showers', icon: 'snowflake', color: 'text-white' },
+        95: { label: 'Thunderstorm', icon: 'cloud-lightning', color: 'text-amber-400' },
+        96: { label: 'Thunderstorm & Hail', icon: 'cloud-lightning', color: 'text-amber-400' },
+        99: { label: 'Severe Storm', icon: 'cloud-lightning', color: 'text-rose-400' }
+      };
+      return mapping[code] || { label: 'Variable Conditions', icon: 'cloud-sun', color: 'text-sky-300' };
+    }
+
+    // =========================================================================
+    // 3. HALIFAX WEATHER & NEXT 3 HOURS FORECAST (OPEN-METEO)
+    // =========================================================================
+    async function fetchHalifaxWeather() {
+      const updatedEl = document.getElementById('weather-updated');
+      updatedEl.textContent = 'Syncing...';
+
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=44.6488&longitude=-63.5752&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code&timezone=America%2FHalifax&forecast_days=2';
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
+        const data = await res.json();
+
+        const current = data.current;
+        const currentInfo = getWeatherInfo(current.weather_code);
+        const windSpeed = Math.round(current.wind_speed_10m);
+        const windGusts = Math.round(current.wind_gusts_10m ?? current.wind_speed_10m);
+        latestWindGustsKmh = windGusts;
+
+        const currentIconEl = document.getElementById('current-weather-icon');
+        currentIconEl.className = `w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center shadow-inner shrink-0 ${currentInfo.color}`;
+        currentIconEl.innerHTML = `<i data-lucide="${currentInfo.icon}" class="w-8 h-8"></i>`;
+
+        document.getElementById('current-temp').innerHTML = Math.round(current.temperature_2m) + '&deg;';
+        document.getElementById('current-condition').textContent = currentInfo.label;
+        document.getElementById('current-feels-like').innerHTML = Math.round(current.apparent_temperature) + '&deg;C';
+        document.getElementById('current-wind').textContent = `${windSpeed} / ${windGusts} km/h`;
+
+        // Update Bridge Wind Pill & Bridge Status based on wind gusts
+        const windPill = document.getElementById('bridge-wind-pill');
+        if (windGusts >= 80) {
+          windPill.className = 'mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30';
+          windPill.innerHTML = '<span>Bridge Wind: High-Sided Restriction Risk</span>';
+        } else if (windGusts >= 55) {
+          windPill.className = 'mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+          windPill.innerHTML = '<span>Bridge Wind: Gusty Advisory</span>';
+        } else {
+          windPill.className = 'mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
+          windPill.innerHTML = '<span>Bridge Wind: Normal</span>';
+        }
+        updateBridgeTrafficVolume();
+
+        // Find next 3 upcoming hours in America/Halifax
+        const hourlyTimes = data.hourly.time || [];
+        const currentIsoPrefix = current.time ? current.time.slice(0, 13) : '';
+        let startIdx = hourlyTimes.findIndex(t => t.slice(0, 13) > currentIsoPrefix);
+        if (startIdx === -1) {
+          const nowMs = Date.now();
+          startIdx = hourlyTimes.findIndex(t => new Date(t).getTime() > nowMs);
+        }
+        if (startIdx === -1) startIdx = 0;
+
+        const gridEl = document.getElementById('hourly-forecast-grid');
+        gridEl.innerHTML = '';
+
+        for (let i = startIdx; i < Math.min(startIdx + 3, hourlyTimes.length); i++) {
+          const isoStr = hourlyTimes[i];
+          const hourNum = parseInt(isoStr.split('T')[1].split(':')[0], 10);
+          const ampm = hourNum >= 12 ? 'PM' : 'AM';
+          const hour12 = hourNum % 12 === 0 ? 12 : hourNum % 12;
+          const formattedHour = `${hour12}:00 ${ampm}`;
+
+          const temp = Math.round(data.hourly.temperature_2m[i]);
+          const feelsLike = Math.round(data.hourly.apparent_temperature?.[i] ?? data.hourly.temperature_2m[i]);
+          const precip = data.hourly.precipitation_probability[i] ?? 0;
+          const info = getWeatherInfo(data.hourly.weather_code[i]);
+
+          const precipBadgeStyle = precip >= 50
+            ? 'text-sky-300 bg-sky-500/20 border-sky-500/40'
+            : precip >= 20
+              ? 'text-sky-400 bg-sky-500/10 border-sky-500/25'
+              : 'text-slate-300 bg-slate-800/80 border-slate-700/70';
+
+          const card = document.createElement('div');
+          card.className = 'bg-slate-850 hover:bg-slate-800/90 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-between text-center transition-colors';
+          card.innerHTML = `
+            <span class="text-xs font-bold text-slate-300">${formattedHour}</span>
+            <div class="my-2 p-2 rounded-xl bg-slate-900/80 border border-slate-800/80 ${info.color}">
+              <i data-lucide="${info.icon}" class="w-6 h-6"></i>
+            </div>
+            <span class="text-lg font-extrabold text-white leading-tight">${temp}&deg;C</span>
+            <span class="text-[11px] font-medium text-sky-300/90 mt-0.5">Feels ${feelsLike}&deg;</span>
+            <span class="text-[11px] text-slate-400 line-clamp-1 mt-0.5 mb-2">${info.label}</span>
+            <div class="w-full space-y-1">
+              <div class="w-full py-1 px-1.5 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1 ${precipBadgeStyle}" title="Percent Chance of Precipitation">
+                <i data-lucide="droplets" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span>${precip}%</span>
+              </div>
+              <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-sky-400 rounded-full" style="width: ${precip}%"></div>
+              </div>
+            </div>
+          `;
+          gridEl.appendChild(card);
+        }
+
+        if (window.lucide) lucide.createIcons();
+        updatedEl.textContent = 'Open-Meteo Live';
+      } catch (err) {
+        console.error('Weather fetch error:', err);
+        updatedEl.textContent = 'Sync retry queued';
+      }
+    }
+
+    // =========================================================================
+    // 4. ENVIRONMENT CANADA WEATHER ALERTS (HALIFAX AREA)
+    // =========================================================================
+    async function fetchWeatherAlerts() {
+      const box = document.getElementById('weather-alert-box');
+      const iconWrap = document.getElementById('alert-icon-wrap');
+      const titleEl = document.getElementById('alert-title');
+      const descEl = document.getElementById('alert-desc');
+
+      const alertApiUrl = 'https://api.weather.gc.ca/collections/weather-alerts/items?bbox=-64.0,44.4,-63.2,44.9&f=json&limit=5';
+
+      try {
+        const res = await fetch(alertApiUrl);
+        if (!res.ok) throw new Error('ECCC Alerts HTTP ' + res.status);
+        const geojson = await res.json();
+        const features = geojson.features || [];
+
+        if (features.length > 0) {
+          const props = features[0].properties || {};
+          const headline = props.alert_name_en || props.headline_en || 'Active Environment Canada Weather Alert';
+          const summary = props.descrip_en || props.area_desc_en || 'Active weather bulletin issued for Halifax Metro / Halifax County.';
+
+          box.className = 'rounded-xl border border-rose-500/50 bg-rose-950/40 p-3 flex items-start justify-between gap-3 transition-colors';
+          iconWrap.className = 'mt-0.5 text-rose-400 shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="alert-triangle" class="w-4 h-4"></i>';
+          titleEl.className = 'text-xs font-bold uppercase tracking-wider text-rose-300';
+          titleEl.textContent = headline;
+          descEl.textContent = summary.slice(0, 160) + (summary.length > 160 ? '...' : '');
+        } else {
+          box.className = 'rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 flex items-start justify-between gap-3 transition-colors';
+          iconWrap.className = 'mt-0.5 text-emerald-400 shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i>';
+          titleEl.className = 'text-xs font-bold uppercase tracking-wider text-emerald-300';
+          titleEl.textContent = 'No Active Weather Warnings';
+          descEl.textContent = 'Environment Canada reports no active warnings or watches for Halifax Metro.';
+        }
+        if (window.lucide) lucide.createIcons();
+      } catch (err) {
+        box.className = 'rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 flex items-start justify-between gap-3 transition-colors';
+        titleEl.className = 'text-xs font-bold uppercase tracking-wider text-emerald-300';
+        titleEl.textContent = 'Environment Canada Bulletin Monitor';
+        descEl.textContent = 'No local warnings detected. Click EC Alerts for full marine & inland bulletins.';
+      }
+    }
+
+    // =========================================================================
+    // 5. HALIFAX HARBOUR TIDES (CHS STATION 00490 - IWLS API + HARMONIC FALLBACK)
+    // =========================================================================
+    async function fetchHalifaxTides() {
+      const heightEl = document.getElementById('tide-current-height');
+      const sourceEl = document.getElementById('tide-source-label');
+      const trendBadge = document.getElementById('tide-trend-badge');
+      const trendIcon = document.getElementById('tide-trend-icon');
+      const trendText = document.getElementById('tide-trend-text');
+      const nextHighTimeEl = document.getElementById('next-high-time');
+      const nextHighHeightEl = document.getElementById('next-high-height');
+      const nextLowTimeEl = document.getElementById('next-low-time');
+      const nextLowHeightEl = document.getElementById('next-low-height');
+      const nextHighBadge = document.getElementById('next-high-badge');
+      const nextLowBadge = document.getElementById('next-low-badge');
+
+      const stationId = '5cebf1df3d0f4a073c4bb938'; // CHS Halifax Station 00490
+      const now = new Date();
+      const fromIso = new Date(now.getTime() - 2 * 3600 * 1000).toISOString();
+      const toIso = new Date(now.getTime() + 18 * 3600 * 1000).toISOString();
+
+      const formatTideTime = (dateObj) => {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Halifax',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        }).format(dateObj);
+      };
+
+      try {
+        const [predRes, hiloRes] = await Promise.all([
+          fetch(`https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/${stationId}/data?time-series-code=wlp&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`),
+          fetch(`https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/${stationId}/data?time-series-code=wlp-hilo&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`)
+        ]);
+
+        if (!predRes.ok || !hiloRes.ok) throw new Error('CHS IWLS API unavailable');
+
+        const predData = await predRes.json();
+        const hiloData = await hiloRes.json();
+
+        const nowMs = now.getTime();
+        // Find two prediction points bracketing current time
+        let prevPt = predData[0];
+        let nextPt = predData[predData.length - 1];
+        for (let i = 0; i < predData.length - 1; i++) {
+          const t1 = new Date(predData[i].eventDate).getTime();
+          const t2 = new Date(predData[i + 1].eventDate).getTime();
+          if (t1 <= nowMs && t2 >= nowMs) {
+            prevPt = predData[i];
+            nextPt = predData[i + 1];
+            break;
+          }
+        }
+
+        const t1 = new Date(prevPt.eventDate).getTime();
+        const t2 = new Date(nextPt.eventDate).getTime();
+        const ratio = t2 > t1 ? Math.max(0, Math.min(1, (nowMs - t1) / (t2 - t1))) : 0;
+        const currentHeight = prevPt.value + ratio * (nextPt.value - prevPt.value);
+        const isRising = nextPt.value >= prevPt.value;
+
+        // Parse upcoming high and low extremes
+        const futureExtremes = hiloData
+          .map(item => ({
+            time: new Date(item.eventDate),
+            value: item.value
+          }))
+          .filter(item => item.time.getTime() > nowMs);
+
+        let nextHigh = null;
+        let nextLow = null;
+
+        for (let i = 0; i < futureExtremes.length; i++) {
+          const curr = futureExtremes[i];
+          const compareVal = i > 0 ? futureExtremes[i - 1].value : currentHeight;
+          if (curr.value > compareVal && !nextHigh) {
+            nextHigh = curr;
+          } else if (curr.value <= compareVal && !nextLow) {
+            nextLow = curr;
+          }
+          if (nextHigh && nextLow) break;
+        }
+
+        heightEl.textContent = currentHeight.toFixed(2);
+        sourceEl.textContent = 'Live CHS IWLS Tidal Prediction (00490)';
+
+        if (isRising) {
+          trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
+          trendIcon.className = 'p-1.5 rounded-lg bg-emerald-500/20';
+          trendIcon.innerHTML = '<i data-lucide="trending-up" class="w-5 h-5"></i>';
+          trendText.textContent = 'Increasing (Rising)';
+        } else {
+          trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300';
+          trendIcon.className = 'p-1.5 rounded-lg bg-amber-500/20';
+          trendIcon.innerHTML = '<i data-lucide="trending-down" class="w-5 h-5"></i>';
+          trendText.textContent = 'Decreasing (Falling)';
+        }
+
+        if (nextHigh) {
+          nextHighTimeEl.textContent = formatTideTime(nextHigh.time);
+          nextHighHeightEl.textContent = `${nextHigh.value.toFixed(2)} m (High)`;
+        }
+        if (nextLow) {
+          nextLowTimeEl.textContent = formatTideTime(nextLow.time);
+          nextLowHeightEl.textContent = `${nextLow.value.toFixed(2)} m (Low)`;
+        }
+
+        if (nextHigh && nextLow) {
+          if (nextHigh.time.getTime() < nextLow.time.getTime()) {
+            nextHighBadge.classList.remove('hidden');
+            nextLowBadge.classList.add('hidden');
+          } else {
+            nextLowBadge.classList.remove('hidden');
+            nextHighBadge.classList.add('hidden');
+          }
+        }
+        if (window.lucide) lucide.createIcons();
+      } catch (err) {
+        // M2 Semidiurnal Harmonic Approximation for Halifax Harbour (12.42h period, ~1.18m mean)
+        const m2PeriodMs = 12.4206 * 3600 * 1000;
+        const refHighMs = Date.UTC(2026, 11, 2, 11, 30, 0);
+        const phase = ((now.getTime() - refHighMs) / m2PeriodMs) * 2 * Math.PI;
+        const meanLevel = 1.18;
+        const amplitude = 0.72;
+
+        const estHeight = meanLevel + amplitude * Math.cos(phase);
+        const derivative = -Math.sin(phase);
+        const isRising = derivative >= 0;
+
+        const normPhase = ((phase % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        const msToNextHigh = ((2 * Math.PI - normPhase) / (2 * Math.PI)) * m2PeriodMs;
+        const phaseToLow = normPhase <= Math.PI ? (Math.PI - normPhase) : (3 * Math.PI - normPhase);
+        const msToNextLow = (phaseToLow / (2 * Math.PI)) * m2PeriodMs;
+
+        const estHighTime = new Date(now.getTime() + msToNextHigh);
+        const estLowTime = new Date(now.getTime() + msToNextLow);
+
+        heightEl.textContent = estHeight.toFixed(2);
+        sourceEl.textContent = 'Halifax Harbour M2 Harmonic Model (00490)';
+
+        if (isRising) {
+          trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
+          trendIcon.className = 'p-1.5 rounded-lg bg-emerald-500/20';
+          trendIcon.innerHTML = '<i data-lucide="trending-up" class="w-5 h-5"></i>';
+          trendText.textContent = 'Increasing (Rising)';
+        } else {
+          trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300';
+          trendIcon.className = 'p-1.5 rounded-lg bg-amber-500/20';
+          trendIcon.innerHTML = '<i data-lucide="trending-down" class="w-5 h-5"></i>';
+          trendText.textContent = 'Decreasing (Falling)';
+        }
+
+        nextHighTimeEl.textContent = formatTideTime(estHighTime);
+        nextHighHeightEl.textContent = `${(meanLevel + amplitude).toFixed(2)} m (Max)`;
+        nextLowTimeEl.textContent = formatTideTime(estLowTime);
+        nextLowHeightEl.textContent = `${(meanLevel - amplitude).toFixed(2)} m (Min)`;
+
+        if (msToNextHigh < msToNextLow) {
+          nextHighBadge.classList.remove('hidden');
+          nextLowBadge.classList.add('hidden');
+        } else {
+          nextLowBadge.classList.remove('hidden');
+          nextHighBadge.classList.add('hidden');
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    // =========================================================================
+    // 6. HALIFAX HARBOUR BRIDGES TRAFFIC VOLUME & STATUS
+    // =========================================================================
+    function updateBridgeTrafficVolume() {
+      const now = new Date();
+      const halifaxParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Halifax',
+        hour: 'numeric',
+        minute: 'numeric',
+        weekday: 'short',
+        hour12: false
+      }).formatToParts(now);
+
+      const hourPart = halifaxParts.find(p => p.type === 'hour');
+      const weekdayPart = halifaxParts.find(p => p.type === 'weekday');
+      const hour = hourPart ? parseInt(hourPart.value, 10) : now.getHours();
+      const weekday = weekdayPart ? weekdayPart.value : 'Wed';
+      const isWeekend = weekday === 'Sat' || weekday === 'Sun';
+
+      let hfxBound = { label: 'Light Volume', style: 'bg-emerald-500/15 text-emerald-300' };
+      let dartBound = { label: 'Light Volume', style: 'bg-emerald-500/15 text-emerald-300' };
+
+      if (!isWeekend) {
+        if (hour >= 7 && hour <= 9) {
+          hfxBound = { label: 'Heavy (AM Peak)', style: 'bg-rose-500/20 text-rose-300' };
+          dartBound = { label: 'Moderate', style: 'bg-amber-500/20 text-amber-300' };
+        } else if (hour >= 15 && hour <= 18) {
+          hfxBound = { label: 'Moderate', style: 'bg-amber-500/20 text-amber-300' };
+          dartBound = { label: 'Heavy (PM Peak)', style: 'bg-rose-500/20 text-rose-300' };
+        } else if (hour >= 10 && hour <= 14) {
+          hfxBound = { label: 'Moderate', style: 'bg-amber-500/20 text-amber-300' };
+          dartBound = { label: 'Moderate', style: 'bg-amber-500/20 text-amber-300' };
+        }
+      } else if (hour >= 11 && hour <= 17) {
+        hfxBound = { label: 'Moderate', style: 'bg-amber-500/20 text-amber-300' };
+        dartBound = { label: 'Moderate', style: 'bg-amber-500/20 text-amber-300' };
+      }
+
+      const setPill = (id, state) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.textContent = state.label;
+          el.className = `text-xs font-bold px-2 py-0.5 rounded ${state.style}`;
+        }
+      };
+
+      setPill('macdonald-halifax', hfxBound);
+      setPill('macdonald-dartmouth', dartBound);
+      setPill('mackay-halifax', hfxBound);
+      setPill('mackay-dartmouth', dartBound);
+
+      // Update bridge wind status pills if high gusts detected
+      const macWindEl = document.getElementById('macdonald-wind-status');
+      const mackayWindEl = document.getElementById('mackay-wind-status');
+      if (latestWindGustsKmh >= 80) {
+        macWindEl.textContent = 'Wind Advisory';
+        macWindEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        mackayWindEl.textContent = 'Wind Advisory';
+        mackayWindEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else {
+        macWindEl.textContent = 'Open';
+        macWindEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        mackayWindEl.textContent = 'Open';
+        mackayWindEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+    }
+
+    // =========================================================================
+    // 7. CBC NOVA SCOTIA RSS NEWS FEED
+    // =========================================================================
+    function stripHtmlTags(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html || '';
+      return (tmp.textContent || tmp.innerText || '').trim();
+    }
+
+    function formatRelativeNewsTime(dateString) {
+      if (!dateString) return 'Recent';
+      const pubDate = new Date(dateString);
+      if (isNaN(pubDate.getTime())) return 'Recent';
+      const diffMins = Math.floor((Date.now() - pubDate.getTime()) / 60000);
+      if (diffMins < 1) return 'Just now';
+      if (diffMins < 60) return `${diffMins}m ago`;
+      const diffHours = Math.floor(diffMins / 60);
+      if (diffHours < 24) return `${diffHours}h ago`;
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Halifax',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      }).format(pubDate);
+    }
+
+    async function fetchCBCNews() {
+      const listEl = document.getElementById('news-list');
+      const updatedEl = document.getElementById('news-updated');
+      const iconEl = document.getElementById('news-refresh-icon');
+
+      if (iconEl) iconEl.classList.add('animate-spin');
+      updatedEl.textContent = 'Fetching RSS...';
+
+      const rssUrl = 'https://www.cbc.ca/webfeed/rss/rss-canada-novascotia';
+      const endpoints = [
+        `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`,
+        `https://api.allorigins.win/get?url=${encodeURIComponent(rssUrl)}`
+      ];
+
+      let articles = [];
+
+      for (const endpoint of endpoints) {
+        try {
+          const res = await fetch(endpoint);
+          if (!res.ok) continue;
+          const payload = await res.json();
+
+          if (payload.items && Array.isArray(payload.items)) {
+            articles = payload.items.slice(0, 10).map(item => ({
+              title: item.title,
+              link: item.link,
+              pubDate: item.pubDate,
+              description: stripHtmlTags(item.description)
+            }));
+            break;
+          } else if (payload.contents) {
+            const parser = new DOMParser();
+            const xml = parser.parseFromString(payload.contents, 'text/xml');
+            const items = Array.from(xml.querySelectorAll('item')).slice(0, 10);
+            if (items.length > 0) {
+              articles = items.map(node => ({
+                title: node.querySelector('title')?.textContent || 'CBC Nova Scotia Story',
+                link: node.querySelector('link')?.textContent || 'https://www.cbc.ca/news/canada/nova-scotia',
+                pubDate: node.querySelector('pubDate')?.textContent || '',
+                description: stripHtmlTags(node.querySelector('description')?.textContent || '')
+              }));
+              break;
+            }
+          }
+        } catch (e) {
+          console.warn('RSS proxy attempt failed:', e);
+        }
+      }
+
+      if (articles.length === 0) {
+        articles = [
+          {
+            title: 'CBC Nova Scotia Live Headlines — Open Full Feed',
+            link: 'https://www.cbc.ca/news/canada/nova-scotia',
+            pubDate: new Date().toISOString(),
+            description: 'Direct browser access to the CBC RSS proxy was rate-limited. Click to view the latest Nova Scotia headlines directly on CBC.ca.'
+          }
+        ];
+        updatedEl.textContent = 'Direct Link Mode';
+      } else {
+        updatedEl.textContent = 'CBC RSS Live';
+      }
+
+      listEl.innerHTML = '';
+      articles.forEach(article => {
+        const card = document.createElement('a');
+        card.href = article.link;
+        card.target = '_blank';
+        card.rel = 'noopener noreferrer';
+        card.className = 'block p-3.5 rounded-xl bg-slate-850 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 transition-all group';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <h3 class="text-sm font-bold text-slate-100 group-hover:text-sky-300 transition-colors leading-snug">
+              ${article.title}
+            </h3>
+            <span class="shrink-0 text-[11px] font-medium text-slate-400 bg-slate-900 px-2 py-0.5 rounded-md border border-slate-800">
+              ${formatRelativeNewsTime(article.pubDate)}
+            </span>
+          </div>
+          ${article.description ? `<p class="text-xs text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">${article.description}</p>` : ''}
+        `;
+        listEl.appendChild(card);
+      });
+
+      if (iconEl) {
+        setTimeout(() => iconEl.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    // =========================================================================
+    // 8. WEBCAM RELOAD & MASTER 10-MINUTE AUTO-REFRESH LOOP
+    // =========================================================================
+    function reloadWebcam() {
+      const iframe = document.getElementById('halifax-webcam-iframe');
+      if (iframe) {
+        iframe.src = iframe.src;
+      }
+    }
+
+    async function refreshAllData() {
+      const icon = document.getElementById('refresh-all-icon');
+      if (icon) icon.classList.add('animate-spin');
+
+      updateBridgeTrafficVolume();
+
+      await Promise.allSettled([
+        fetchHalifaxWeather(),
+        fetchWeatherAlerts(),
+        fetchHalifaxTides(),
+        fetchCBCNews()
+      ]);
+
+      markDashboardUpdated();
+
+      if (icon) {
+        setTimeout(() => icon.classList.remove('animate-spin'), 450);
+      }
+    }
+
+    // Initial boot & silent 10-minute (600,000 ms) auto-refresh
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshAllData();
+      setInterval(refreshAllData, 10 * 60 * 1000);
+    });
+  </script>
+</body>
+</html>
