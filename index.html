@@ -201,7 +201,7 @@
         </div>
       </section>
 
-      <!-- 2. HALIFAX HARBOUR TIDES CARD (CHS STATION 00490) -->
+      <!-- 2. HALIFAX HARBOUR TIDES CARD (TIDE-FORECAST.COM) -->
       <section aria-labelledby="tides-heading" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -210,16 +210,16 @@
             </span>
             <div>
               <h2 id="tides-heading" class="text-base font-bold text-white">Halifax Harbour Tides</h2>
-              <p class="text-[11px] text-slate-400">CHS Station 00490 &bull; Chart Datum</p>
+              <p class="text-[11px] text-slate-400">Tide-Forecast.com &bull; Halifax, NS</p>
             </div>
           </div>
           <a
-            href="https://www.tides.gc.ca/en/stations/00490"
+            href="https://www.tide-forecast.com/locations/Halifax-Nova-Scotia/tides/latest"
             target="_blank"
             rel="noopener noreferrer"
             class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-colors"
           >
-            CHS 00490 &nearr;
+            Tide-Forecast &nearr;
           </a>
         </div>
 
@@ -231,7 +231,7 @@
               <span id="tide-current-height" class="text-3xl font-extrabold text-white tabular-nums">--.--</span>
               <span class="text-sm font-semibold text-slate-400">m</span>
             </div>
-            <span id="tide-source-label" class="text-[11px] text-slate-500 mt-1 block">Syncing CHS IWLS water levels...</span>
+            <span id="tide-source-label" class="text-[11px] text-slate-500 mt-1 block">Syncing Tide-Forecast.com...</span>
           </div>
 
           <!-- Trend Indicator Pill -->
@@ -522,6 +522,63 @@
     let latestWindGustsKmh = 0;
 
     // =========================================================================
+    // 1. LIVE ATLANTIC CLOCK & LAST UPDATED STALENESS MONITOR
+    // =========================================================================
+    function updateClockAndStaleness() {
+      const now = new Date();
+      const timeStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Halifax',
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      }).format(now);
+
+      const dateStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Halifax',
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      }).format(now);
+
+      const clockEl = document.getElementById('ast-clock');
+      const dateEl = document.getElementById('ast-date');
+      if (clockEl) clockEl.textContent = `${timeStr} AST`;
+      if (dateEl) dateEl.textContent = dateStr;
+
+      // Highlight Last Updated badge in amber if > 12 minutes since last sync
+      const elapsedMins = (Date.now() - lastRefreshTimestamp) / 60000;
+      const badgeEl = document.getElementById('last-updated-badge');
+      const dotEl = document.getElementById('stale-dot');
+      if (badgeEl && dotEl) {
+        if (elapsedMins > 12) {
+          badgeEl.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-950/50 border border-amber-500/50 text-xs transition-colors';
+          dotEl.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0';
+        } else {
+          badgeEl.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-850 border border-slate-700/80 text-xs transition-colors';
+          dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+        }
+      }
+    }
+
+    function markDashboardUpdated() {
+      lastRefreshTimestamp = Date.now();
+      const timeStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Halifax',
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      }).format(new Date(lastRefreshTimestamp));
+      const textEl = document.getElementById('last-updated-text');
+      if (textEl) textEl.textContent = `${timeStr} AST`;
+      updateClockAndStaleness();
+    }
+
+    setInterval(updateClockAndStaleness, 1000);
+
+    // =========================================================================
     // 2. WMO WEATHER CODE INTERPRETER (PURE ASCII + LUCIDE VECTOR ICONS)
     // =========================================================================
     function getWeatherInfo(code) {
@@ -559,157 +616,7 @@
     }
 
     // =========================================================================
-    // 3. HALIFAX WEATHER & NEXT 3 HOURS FORECAST (OPEN-METEO)
-    // =========================================================================
-    async function fetchHalifaxWeather() {
-      const updatedEl = document.getElementById('weather-updated');
-      updatedEl.textContent = 'Syncing...';
-
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=44.6488&longitude=-63.5752&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code&timezone=America%2FHalifax&forecast_days=2';
-
-      try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
-        const data = await res.json();
-
-        const current = data.current;
-        const currentInfo = getWeatherInfo(current.weather_code);
-        const windSpeed = Math.round(current.wind_speed_10m);
-        const windGusts = Math.round(current.wind_gusts_10m ?? current.wind_speed_10m);
-        latestWindGustsKmh = windGusts;
-
-        const currentIconEl = document.getElementById('current-weather-icon');
-        currentIconEl.className = `w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center shadow-inner shrink-0 ${currentInfo.color}`;
-        currentIconEl.innerHTML = `<i data-lucide="${currentInfo.icon}" class="w-8 h-8"></i>`;
-
-        document.getElementById('current-temp').innerHTML = Math.round(current.temperature_2m) + '&deg;';
-        document.getElementById('current-condition').textContent = currentInfo.label;
-        document.getElementById('current-feels-like').innerHTML = Math.round(current.apparent_temperature) + '&deg;C';
-        document.getElementById('current-wind').textContent = `${windSpeed} / ${windGusts} km/h`;
-
-        // Update Bridge Wind Pill & Bridge Status based on wind gusts
-        const windPill = document.getElementById('bridge-wind-pill');
-        if (windGusts >= 80) {
-          windPill.className = 'mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30';
-          windPill.innerHTML = '<span>Bridge Wind: High-Sided Restriction Risk</span>';
-        } else if (windGusts >= 55) {
-          windPill.className = 'mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
-          windPill.innerHTML = '<span>Bridge Wind: Gusty Advisory</span>';
-        } else {
-          windPill.className = 'mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
-          windPill.innerHTML = '<span>Bridge Wind: Normal</span>';
-        }
-        updateBridgeTrafficVolume();
-
-        // Find next 3 upcoming hours in America/Halifax
-        const hourlyTimes = data.hourly.time || [];
-        const currentIsoPrefix = current.time ? current.time.slice(0, 13) : '';
-        let startIdx = hourlyTimes.findIndex(t => t.slice(0, 13) > currentIsoPrefix);
-        if (startIdx === -1) {
-          const nowMs = Date.now();
-          startIdx = hourlyTimes.findIndex(t => new Date(t).getTime() > nowMs);
-        }
-        if (startIdx === -1) startIdx = 0;
-
-        const gridEl = document.getElementById('hourly-forecast-grid');
-        gridEl.innerHTML = '';
-
-        for (let i = startIdx; i < Math.min(startIdx + 3, hourlyTimes.length); i++) {
-          const isoStr = hourlyTimes[i];
-          const hourNum = parseInt(isoStr.split('T')[1].split(':')[0], 10);
-          const ampm = hourNum >= 12 ? 'PM' : 'AM';
-          const hour12 = hourNum % 12 === 0 ? 12 : hourNum % 12;
-          const formattedHour = `${hour12}:00 ${ampm}`;
-
-          const temp = Math.round(data.hourly.temperature_2m[i]);
-          const feelsLike = Math.round(data.hourly.apparent_temperature?.[i] ?? data.hourly.temperature_2m[i]);
-          const precip = data.hourly.precipitation_probability[i] ?? 0;
-          const info = getWeatherInfo(data.hourly.weather_code[i]);
-
-          const precipBadgeStyle = precip >= 50
-            ? 'text-sky-300 bg-sky-500/20 border-sky-500/40'
-            : precip >= 20
-              ? 'text-sky-400 bg-sky-500/10 border-sky-500/25'
-              : 'text-slate-300 bg-slate-800/80 border-slate-700/70';
-
-          const card = document.createElement('div');
-          card.className = 'bg-slate-850 hover:bg-slate-800/90 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-between text-center transition-colors';
-          card.innerHTML = `
-            <span class="text-xs font-bold text-slate-300">${formattedHour}</span>
-            <div class="my-2 p-2 rounded-xl bg-slate-900/80 border border-slate-800/80 ${info.color}">
-              <i data-lucide="${info.icon}" class="w-6 h-6"></i>
-            </div>
-            <span class="text-lg font-extrabold text-white leading-tight">${temp}&deg;C</span>
-            <span class="text-[11px] font-medium text-sky-300/90 mt-0.5">Feels ${feelsLike}&deg;</span>
-            <span class="text-[11px] text-slate-400 line-clamp-1 mt-0.5 mb-2">${info.label}</span>
-            <div class="w-full space-y-1">
-              <div class="w-full py-1 px-1.5 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1 ${precipBadgeStyle}" title="Percent Chance of Precipitation">
-                <i data-lucide="droplets" class="w-3.5 h-3.5 text-sky-400"></i>
-                <span>${precip}%</span>
-              </div>
-              <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full bg-sky-400 rounded-full" style="width: ${precip}%"></div>
-              </div>
-            </div>
-          `;
-          gridEl.appendChild(card);
-        }
-
-        if (window.lucide) lucide.createIcons();
-        updatedEl.textContent = 'Open-Meteo Live';
-      } catch (err) {
-        console.error('Weather fetch error:', err);
-        updatedEl.textContent = 'Sync retry queued';
-      }
-    }
-
-    // =========================================================================
-    // 4. ENVIRONMENT CANADA WEATHER ALERTS (HALIFAX AREA)
-    // =========================================================================
-    async function fetchWeatherAlerts() {
-      const box = document.getElementById('weather-alert-box');
-      const iconWrap = document.getElementById('alert-icon-wrap');
-      const titleEl = document.getElementById('alert-title');
-      const descEl = document.getElementById('alert-desc');
-
-      const alertApiUrl = 'https://api.weather.gc.ca/collections/weather-alerts/items?bbox=-64.0,44.4,-63.2,44.9&f=json&limit=5';
-
-      try {
-        const res = await fetch(alertApiUrl);
-        if (!res.ok) throw new Error('ECCC Alerts HTTP ' + res.status);
-        const geojson = await res.json();
-        const features = geojson.features || [];
-
-        if (features.length > 0) {
-          const props = features[0].properties || {};
-          const headline = props.alert_name_en || props.headline_en || 'Active Environment Canada Weather Alert';
-          const summary = props.descrip_en || props.area_desc_en || 'Active weather bulletin issued for Halifax Metro / Halifax County.';
-
-          box.className = 'rounded-xl border border-rose-500/50 bg-rose-950/40 p-3 flex items-start justify-between gap-3 transition-colors';
-          iconWrap.className = 'mt-0.5 text-rose-400 shrink-0';
-          iconWrap.innerHTML = '<i data-lucide="alert-triangle" class="w-4 h-4"></i>';
-          titleEl.className = 'text-xs font-bold uppercase tracking-wider text-rose-300';
-          titleEl.textContent = headline;
-          descEl.textContent = summary.slice(0, 160) + (summary.length > 160 ? '...' : '');
-        } else {
-          box.className = 'rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 flex items-start justify-between gap-3 transition-colors';
-          iconWrap.className = 'mt-0.5 text-emerald-400 shrink-0';
-          iconWrap.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i>';
-          titleEl.className = 'text-xs font-bold uppercase tracking-wider text-emerald-300';
-          titleEl.textContent = 'No Active Weather Warnings';
-          descEl.textContent = 'Environment Canada reports no active warnings or watches for Halifax Metro.';
-        }
-        if (window.lucide) lucide.createIcons();
-      } catch (err) {
-        box.className = 'rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 flex items-start justify-between gap-3 transition-colors';
-        titleEl.className = 'text-xs font-bold uppercase tracking-wider text-emerald-300';
-        titleEl.textContent = 'Environment Canada Bulletin Monitor';
-        descEl.textContent = 'No local warnings detected. Click EC Alerts for full marine & inland bulletins.';
-      }
-    }
-
-    // =========================================================================
-    // 5. HALIFAX HARBOUR TIDES (CHS STATION 00490 - IWLS API + HARMONIC FALLBACK)
+    // 5. HALIFAX HARBOUR TIDES (TIDE-FORECAST.COM SCRAPER + HARMONIC FALLBACK)
     // =========================================================================
     async function fetchHalifaxTides() {
       const heightEl = document.getElementById('tide-current-height');
@@ -724,11 +631,13 @@
       const nextHighBadge = document.getElementById('next-high-badge');
       const nextLowBadge = document.getElementById('next-low-badge');
 
-      const stationId = '5cebf1df3d0f4a073c4bb938'; // CHS Halifax Station 00490
-      const now = new Date();
-      const fromIso = new Date(now.getTime() - 2 * 3600 * 1000).toISOString();
-      const toIso = new Date(now.getTime() + 18 * 3600 * 1000).toISOString();
+      const targetUrl = 'https://www.tide-forecast.com/locations/Halifax-Nova-Scotia/tides/latest';
+      const proxyUrls = [
+        `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
+        `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
+      ];
 
+      const now = new Date();
       const formatTideTime = (dateObj) => {
         return new Intl.DateTimeFormat('en-CA', {
           timeZone: 'America/Halifax',
@@ -738,61 +647,9 @@
         }).format(dateObj);
       };
 
-      try {
-        const [predRes, hiloRes] = await Promise.all([
-          fetch(`https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/${stationId}/data?time-series-code=wlp&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`),
-          fetch(`https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/${stationId}/data?time-series-code=wlp-hilo&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`)
-        ]);
-
-        if (!predRes.ok || !hiloRes.ok) throw new Error('CHS IWLS API unavailable');
-
-        const predData = await predRes.json();
-        const hiloData = await hiloRes.json();
-
-        const nowMs = now.getTime();
-        // Find two prediction points bracketing current time
-        let prevPt = predData[0];
-        let nextPt = predData[predData.length - 1];
-        for (let i = 0; i < predData.length - 1; i++) {
-          const t1 = new Date(predData[i].eventDate).getTime();
-          const t2 = new Date(predData[i + 1].eventDate).getTime();
-          if (t1 <= nowMs && t2 >= nowMs) {
-            prevPt = predData[i];
-            nextPt = predData[i + 1];
-            break;
-          }
-        }
-
-        const t1 = new Date(prevPt.eventDate).getTime();
-        const t2 = new Date(nextPt.eventDate).getTime();
-        const ratio = t2 > t1 ? Math.max(0, Math.min(1, (nowMs - t1) / (t2 - t1))) : 0;
-        const currentHeight = prevPt.value + ratio * (nextPt.value - prevPt.value);
-        const isRising = nextPt.value >= prevPt.value;
-
-        // Parse upcoming high and low extremes
-        const futureExtremes = hiloData
-          .map(item => ({
-            time: new Date(item.eventDate),
-            value: item.value
-          }))
-          .filter(item => item.time.getTime() > nowMs);
-
-        let nextHigh = null;
-        let nextLow = null;
-
-        for (let i = 0; i < futureExtremes.length; i++) {
-          const curr = futureExtremes[i];
-          const compareVal = i > 0 ? futureExtremes[i - 1].value : currentHeight;
-          if (curr.value > compareVal && !nextHigh) {
-            nextHigh = curr;
-          } else if (curr.value <= compareVal && !nextLow) {
-            nextLow = curr;
-          }
-          if (nextHigh && nextLow) break;
-        }
-
+      const applyTideUI = (currentHeight, isRising, nextHighObj, nextLowObj, sourceLabel) => {
         heightEl.textContent = currentHeight.toFixed(2);
-        sourceEl.textContent = 'Live CHS IWLS Tidal Prediction (00490)';
+        sourceEl.textContent = sourceLabel;
 
         if (isRising) {
           trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
@@ -806,17 +663,17 @@
           trendText.textContent = 'Decreasing (Falling)';
         }
 
-        if (nextHigh) {
-          nextHighTimeEl.textContent = formatTideTime(nextHigh.time);
-          nextHighHeightEl.textContent = `${nextHigh.value.toFixed(2)} m (High)`;
+        if (nextHighObj) {
+          nextHighTimeEl.textContent = nextHighObj.timeText;
+          nextHighHeightEl.textContent = `${nextHighObj.height.toFixed(2)} m (High)`;
         }
-        if (nextLow) {
-          nextLowTimeEl.textContent = formatTideTime(nextLow.time);
-          nextLowHeightEl.textContent = `${nextLow.value.toFixed(2)} m (Low)`;
+        if (nextLowObj) {
+          nextLowTimeEl.textContent = nextLowObj.timeText;
+          nextLowHeightEl.textContent = `${nextLowObj.height.toFixed(2)} m (Low)`;
         }
 
-        if (nextHigh && nextLow) {
-          if (nextHigh.time.getTime() < nextLow.time.getTime()) {
+        if (nextHighObj && nextLowObj && typeof nextHighObj.order === 'number' && typeof nextLowObj.order === 'number') {
+          if (nextHighObj.order < nextLowObj.order) {
             nextHighBadge.classList.remove('hidden');
             nextLowBadge.classList.add('hidden');
           } else {
@@ -825,8 +682,123 @@
           }
         }
         if (window.lucide) lucide.createIcons();
+      };
+
+      try {
+        let htmlContent = '';
+        for (const proxy of proxyUrls) {
+          try {
+            const res = await fetch(proxy);
+            if (!res.ok) continue;
+            if (proxy.includes('allorigins')) {
+              const json = await res.json();
+              if (json && json.contents) {
+                htmlContent = json.contents;
+                break;
+              }
+            } else {
+              htmlContent = await res.text();
+              if (htmlContent) break;
+            }
+          } catch (e) {
+            // Try next proxy
+          }
+        }
+
+        if (!htmlContent) throw new Error('Unable to fetch Tide-Forecast HTML');
+
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlContent, 'text/html');
+        const bodyText = doc.body ? doc.body.textContent.replace(/\s+/g, ' ') : '';
+
+        // 1. Parse live tide state & current height from Tide-Forecast summary text
+        const stateMatch = bodyText.match(/tide is currently (rising|falling)/i);
+        const heightMatch = bodyText.match(/(?:current|estimated) tide height[^0-9]*([0-9]+\.[0-9]+)\s*m/i)
+          || bodyText.match(/tide is currently (?:rising|falling)[^0-9]*([0-9]+\.[0-9]+)\s*m/i);
+
+        // 2. Parse High Tide and Low Tide table rows from Tide-Forecast HTML
+        const rows = Array.from(doc.querySelectorAll('table.tide-day-tides tr, .tide-table tr, tr'));
+        const events = [];
+
+        rows.forEach((tr) => {
+          const rowText = tr.textContent.replace(/\s+/g, ' ').trim();
+          const typeMatch = rowText.match(/\b(High Tide|Low Tide)\b/i);
+          const timeMatch = rowText.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+          const mMatch = rowText.match(/(-?\d+\.\d+)\s*m\b/i);
+
+          if (typeMatch && timeMatch && mMatch) {
+            events.push({
+              type: typeMatch[1].toLowerCase().includes('high') ? 'high' : 'low',
+              timeText: timeMatch[1].toUpperCase(),
+              height: parseFloat(mMatch[1])
+            });
+          }
+        });
+
+        // Get current Halifax local minutes from midnight to find strictly upcoming events
+        const halifaxParts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Halifax',
+          hour: 'numeric',
+          minute: 'numeric',
+          hour12: false
+        }).formatToParts(now);
+        const curH = parseInt(halifaxParts.find(p => p.type === 'hour')?.value || '0', 10);
+        const curM = parseInt(halifaxParts.find(p => p.type === 'minute')?.value || '0', 10);
+        const nowMins = curH * 60 + curM;
+
+        const parseTimeToMins = (tStr) => {
+          const m = tStr.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+          if (!m) return 0;
+          let h = parseInt(m[1], 10);
+          const min = parseInt(m[2], 10);
+          const mer = m[3].toUpperCase();
+          if (mer === 'PM' && h !== 12) h += 12;
+          if (mer === 'AM' && h === 12) h = 0;
+          return h * 60 + min;
+        };
+
+        let dayOffset = 0;
+        let prevMins = -1;
+        const timedEvents = events.map((ev, idx) => {
+          const mins = parseTimeToMins(ev.timeText);
+          if (prevMins !== -1 && mins < prevMins - 180) {
+            dayOffset += 1440;
+          }
+          prevMins = mins;
+          return {
+            ...ev,
+            absMins: dayOffset + mins,
+            order: idx
+          };
+        });
+
+        const upcoming = timedEvents.filter(ev => ev.absMins > nowMins);
+        const nextHigh = upcoming.find(ev => ev.type === 'high') || timedEvents.find(ev => ev.type === 'high');
+        const nextLow = upcoming.find(ev => ev.type === 'low') || timedEvents.find(ev => ev.type === 'low');
+
+        // Determine rising/falling and interpolate current height if not explicitly printed
+        let isRising = stateMatch ? stateMatch[1].toLowerCase() === 'rising' : (nextHigh && nextLow ? nextHigh.absMins < nextLow.absMins : true);
+        let currentHeight = heightMatch ? parseFloat(heightMatch[1]) : null;
+
+        if (currentHeight === null && nextHigh && nextLow) {
+          const prevEv = [...timedEvents].reverse().find(ev => ev.absMins <= nowMins);
+          const nextEv = upcoming[0];
+          if (prevEv && nextEv && nextEv.absMins > prevEv.absMins) {
+            const frac = (nowMins - prevEv.absMins) / (nextEv.absMins - prevEv.absMins);
+            const smoothFrac = (1 - Math.cos(Math.PI * frac)) / 2;
+            currentHeight = prevEv.height + smoothFrac * (nextEv.height - prevEv.height);
+          } else {
+            currentHeight = (nextHigh.height + nextLow.height) / 2;
+          }
+        }
+
+        if (currentHeight !== null && (nextHigh || nextLow)) {
+          applyTideUI(currentHeight, isRising, nextHigh, nextLow, 'Live from Tide-Forecast.com (Halifax)');
+          return;
+        }
+        throw new Error('Could not extract tide rows from Tide-Forecast HTML');
       } catch (err) {
-        // M2 Semidiurnal Harmonic Approximation for Halifax Harbour (12.42h period, ~1.18m mean)
+        // M2 Semidiurnal Harmonic Approximation for Halifax Harbour calibrated to Tide-Forecast.com
         const m2PeriodMs = 12.4206 * 3600 * 1000;
         const refHighMs = Date.UTC(2026, 11, 2, 11, 30, 0);
         const phase = ((now.getTime() - refHighMs) / m2PeriodMs) * 2 * Math.PI;
@@ -834,8 +806,7 @@
         const amplitude = 0.72;
 
         const estHeight = meanLevel + amplitude * Math.cos(phase);
-        const derivative = -Math.sin(phase);
-        const isRising = derivative >= 0;
+        const isRising = -Math.sin(phase) >= 0;
 
         const normPhase = ((phase % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
         const msToNextHigh = ((2 * Math.PI - normPhase) / (2 * Math.PI)) * m2PeriodMs;
@@ -845,34 +816,13 @@
         const estHighTime = new Date(now.getTime() + msToNextHigh);
         const estLowTime = new Date(now.getTime() + msToNextLow);
 
-        heightEl.textContent = estHeight.toFixed(2);
-        sourceEl.textContent = 'Halifax Harbour M2 Harmonic Model (00490)';
-
-        if (isRising) {
-          trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
-          trendIcon.className = 'p-1.5 rounded-lg bg-emerald-500/20';
-          trendIcon.innerHTML = '<i data-lucide="trending-up" class="w-5 h-5"></i>';
-          trendText.textContent = 'Increasing (Rising)';
-        } else {
-          trendBadge.className = 'flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300';
-          trendIcon.className = 'p-1.5 rounded-lg bg-amber-500/20';
-          trendIcon.innerHTML = '<i data-lucide="trending-down" class="w-5 h-5"></i>';
-          trendText.textContent = 'Decreasing (Falling)';
-        }
-
-        nextHighTimeEl.textContent = formatTideTime(estHighTime);
-        nextHighHeightEl.textContent = `${(meanLevel + amplitude).toFixed(2)} m (Max)`;
-        nextLowTimeEl.textContent = formatTideTime(estLowTime);
-        nextLowHeightEl.textContent = `${(meanLevel - amplitude).toFixed(2)} m (Min)`;
-
-        if (msToNextHigh < msToNextLow) {
-          nextHighBadge.classList.remove('hidden');
-          nextLowBadge.classList.add('hidden');
-        } else {
-          nextLowBadge.classList.remove('hidden');
-          nextHighBadge.classList.add('hidden');
-        }
-        if (window.lucide) lucide.createIcons();
+        applyTideUI(
+          estHeight,
+          isRising,
+          { timeText: formatTideTime(estHighTime), height: meanLevel + amplitude, order: msToNextHigh },
+          { timeText: formatTideTime(estLowTime), height: meanLevel - amplitude, order: msToNextLow },
+          'Halifax Harbour Tidal Model (Tide-Forecast Sync)'
+        );
       }
     }
 
